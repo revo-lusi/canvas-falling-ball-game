@@ -3,17 +3,13 @@ const canvas = document.getElementById("canvas");
 const c = canvas.getContext("2d");
 let score = 0;
 let isGameOver = false;
-
-canvas.width = Math.max(300, innerWidth - 1000);
-canvas.height = innerHeight - 100;
+let lastTime = 0;
 
 const wallGap = 140;
-const wallSpeed = 1.5; // Kecepatan dinding naik
+const wallSpeed = 90; // Piksel per detik (setara ~1.5px di 60fps)
 
 function resizeCanvas() {
-  // Maksimal lebar 420px di PC, dan penuh (dikurangi margin 24px) di HP
   canvas.width = Math.min(500, window.innerWidth - 24);
-  // Maksimal tinggi 700px di PC, dan penuh (dikurangi margin 24px) di HP
   canvas.height = Math.min(700, window.innerHeight - 24);
 }
 
@@ -26,21 +22,19 @@ const keys = {
 };
 
 // Event Handlers
-// 1. Buat fungsi resetGame() untuk mengembalikan posisi awal
 function resetGame() {
   score = 0;
   isGameOver = false;
+  lastTime = performance.now();
   keys.ArrowLeft = false;
   keys.ArrowRight = false;
 
-  // Reset ulang seluruh dinding
   wallArray.length = 0;
   const totalWalls = Math.ceil(canvas.height / wallGap) + 1;
   for (let i = 0; i < totalWalls; i++) {
     wallArray.push(new Wall((i + 1) * wallGap));
   }
 
-  // Kembalikan bola ke posisi aman di atas dinding ke-2
   ball.x = canvas.width / 2;
   ball.y = wallArray[1].y - 30;
 }
@@ -48,7 +42,7 @@ function resetGame() {
 canvas.addEventListener(
   "touchstart",
   (e) => {
-    if (isGameOver) return; // Biarkan event click bekerja saat Game Over
+    if (isGameOver) return;
     e.preventDefault();
     const touchX = e.touches[0].clientX;
     const screenMiddle = window.innerWidth / 2;
@@ -91,18 +85,21 @@ class Wall {
   }
 
   draw() {
-    // 1. Dinding utama
+    // Bulatkan posisi Y agar rendering tajam & bebas garis sisa
+    const renderY = Math.round(this.y);
+
     c.save();
     c.fillStyle = "black";
-    c.fillRect(0, this.y, canvas.width, this.height);
+    // Dinding bagian kiri lubang
+    c.fillRect(0, renderY, this.holeX, this.height);
+    // Dinding bagian kanan lubang
+    const rightStart = this.holeX + this.holeWidth;
+    c.fillRect(rightStart, renderY, canvas.width - rightStart, this.height);
     c.restore();
-
-    // 2. Lubang (cukup hapus area dindingnya saja)
-    c.clearRect(this.holeX, this.y - 5, this.holeWidth, this.height + 10);
   }
 
-  update() {
-    this.y -= wallSpeed;
+  update(dt) {
+    this.y -= wallSpeed * dt;
     this.draw();
   }
 }
@@ -111,26 +108,24 @@ class Ball {
   constructor(x, y) {
     this.x = x;
     this.y = y;
-    this.radius = 18; // Sedikit lebih kecil dari lubang (70px) agar mudah masuk
-    this.dy = 4; // Kecepatan jatuh
-    this.dx = 5; // Kecepatan gerak kiri-kanan
+    this.radius = 18;
+    this.dy = 240; // Piksel per detik (setara ~4px di 60fps)
+    this.dx = 300; // Piksel per detik (setara ~5px di 60fps)
   }
 
   draw() {
     c.save();
     c.beginPath();
     c.fillStyle = "red";
-    c.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+    c.arc(Math.round(this.x), Math.round(this.y), this.radius, 0, Math.PI * 2);
     c.fill();
     c.restore();
   }
 
-  update(walls) {
-    // Gerak kiri-kanan
-    if (keys.ArrowLeft) this.x -= this.dx;
-    if (keys.ArrowRight) this.x += this.dx;
+  update(walls, dt) {
+    if (keys.ArrowLeft) this.x -= this.dx * dt;
+    if (keys.ArrowRight) this.x += this.dx * dt;
 
-    // Tahan bola agar tidak keluar batas kiri & kanan canvas
     if (this.x - this.radius < 0) this.x = this.radius;
     if (this.x + this.radius > canvas.width)
       this.x = canvas.width - this.radius;
@@ -139,35 +134,30 @@ class Ball {
       isGameOver = true;
     }
 
-    // 2. Collision Detection dengan dinding
     let isOnWall = false;
+    const stepAllowance = (this.dy + wallSpeed) * dt + 2;
 
     for (const wall of walls) {
       const ballBottom = this.y + this.radius;
 
-      // Cek apakah bagian bawah bola menyentuh permukaan atas dinding
       const hitTopSurface =
-        ballBottom >= wall.y && ballBottom <= wall.y + this.dy + wallSpeed;
+        ballBottom >= wall.y && ballBottom <= wall.y + stepAllowance;
 
-      // Cek apakah seluruh badan bola muat di dalam lubang
       const inHole =
         this.x - this.radius >= wall.holeX &&
         this.x + this.radius <= wall.holeX + wall.holeWidth;
 
       if (hitTopSurface && !inHole) {
         isOnWall = true;
-        // Tempelkan bola tepat di atas dinding agar ikut terdorong naik
         this.y = wall.y - this.radius;
         break;
       }
     }
 
-    // 3. Jika tidak menginjak dinding, bola jatuh ke bawah
     if (!isOnWall) {
-      this.y += this.dy;
+      this.y += this.dy * dt;
     }
 
-    // Tahan di dasar layar
     if (this.y + this.radius > canvas.height) {
       this.y = canvas.height - this.radius;
     }
@@ -186,7 +176,7 @@ for (let i = 0; i < totalWalls; i++) {
 const ball = new Ball(canvas.width / 2, wallArray[1].y - 30);
 
 canvas.addEventListener("click", (e) => {
-  if (!isGameOver) return; // Hanya aktif saat Game Over
+  if (!isGameOver) return;
 
   const btnW = 140;
   const btnH = 60;
@@ -208,14 +198,20 @@ canvas.addEventListener("click", (e) => {
 });
 
 // Animate
-(function animate() {
-  requestAnimationFrame(animate); // <-- Pindah ke luar blok if/else!
+function animate(currentTime) {
+  requestAnimationFrame(animate);
+
+  if (!lastTime) lastTime = currentTime;
+  // Batasi deltaTime maksimal 0.05 detik agar bola tidak tembus dinding saat tab berpindah
+  const dt = Math.min((currentTime - lastTime) / 1000, 0.05);
+  lastTime = currentTime;
+
   c.clearRect(0, 0, canvas.width, canvas.height);
 
   if (!isGameOver) {
     for (let i = wallArray.length - 1; i >= 0; i--) {
       const wall = wallArray[i];
-      wall.update();
+      wall.update(dt);
 
       if (!wall.passed && wall.y + wall.height < ball.y - ball.radius) {
         wall.passed = true;
@@ -229,20 +225,17 @@ canvas.addEventListener("click", (e) => {
       }
     }
 
-    ball.update(wallArray);
+    ball.update(wallArray, dt);
   } else {
-    // Gambar layar Game Over & tombol Restart
     c.save();
-    c.fillStyle = "rgba(0, 0, 0, 0.5)"; // Overlay gelap transparan
+    c.fillStyle = "rgba(0, 0, 0, 0.5)";
     c.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Teks Game Over
     c.fillStyle = "white";
     c.font = "bold 28px sans-serif";
     c.textAlign = "center";
     c.fillText("GAME OVER", canvas.width / 2, canvas.height / 2 - 55);
 
-    // Kotak Tombol Restart
     const btnW = 140;
     const btnH = 60;
     const btnX = canvas.width / 2 - btnW / 2;
@@ -255,7 +248,6 @@ canvas.addEventListener("click", (e) => {
     c.lineWidth = 2;
     c.strokeRect(btnX, btnY, btnW, btnH);
 
-    // Teks Restart tepat di tengah tombol
     c.fillStyle = "black";
     c.font = "bold 20px sans-serif";
     c.textBaseline = "middle";
@@ -263,10 +255,11 @@ canvas.addEventListener("click", (e) => {
     c.restore();
   }
 
-  // Skor selalu tampil di pojok kiri atas
   c.save();
   c.fillStyle = isGameOver ? "white" : "#0f172a";
   c.font = "bold 20px sans-serif";
   c.fillText(`Score: ${score}`, 15, 32);
   c.restore();
-})();
+}
+
+requestAnimationFrame(animate);
