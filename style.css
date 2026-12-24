@@ -1,0 +1,28 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  /* 100dvh menyesuaikan tinggi layar HP secara akurat meski address bar muncul/hilang */
+  min-height: 100dvh;
+  background-color: #1e293b;
+  overflow: hidden;
+  touch-action: none; /* Matikan scroll/zoom */
+  user-select: none;
+  -webkit-user-select: none; /* Khusus Safari/iOS */
+}
+
+canvas {
+  display: block;
+  background-color: #eaeaea;
+  border: 3px solid #0f172a;
+  border-radius: 8px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+  user-select: none; /* Cegah teks/elemen ter-block saat tap lama */
+  touch-action: none; /* Matikan scroll/zoom bawaan browser saat main */
+}
