@@ -98,7 +98,7 @@ class Wall {
     c.restore();
 
     // 2. Lubang (cukup hapus area dindingnya saja)
-    c.clearRect(this.holeX, this.y - 1, this.holeWidth, this.height + 1);
+    c.clearRect(this.holeX, this.y - 1, this.holeWidth, this.height + 2);
   }
 
   update() {
